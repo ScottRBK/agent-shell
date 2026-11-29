@@ -10,6 +10,7 @@ class AgentType(StrEnum):
     PI = "pi"
     CURSOR = "cursor"
     GROK = "grok"
+    ANTIGRAVITY = "antigravity"
 
 class MCPServerType(StrEnum):
     STDIO = "stdio"

@@ -23,6 +23,7 @@ class AgentType(StrEnum):
     PI = "pi"
     CURSOR = "cursor"
     GROK = "grok"
+    ANTIGRAVITY = "antigravity"
 ```
 
 ### AgentResponse
@@ -396,3 +397,25 @@ class AgentAdapter(Protocol):
   subset when present — do not add `reasoning_tokens`).
 - MCP via `grok mcp add|remove --scope user` only (unscoped remove can hit project config).
   `list_mcp_servers()` reads `~/.grok/config.toml`.
+
+### Antigravity
+- Headless: `agy -p --output-format stream-json`. Text fragments are joined per step.
+- `model` → `--model`. `list_models()` returns base names (`gemini-4-neon`), each once; agy's
+  slugs carry the effort (`gemini-4-neon-high`). Pass `effort` separately: a suffixed slug plus
+  an effort becomes base name + `--effort`. The effort is dropped with a warning when agy's
+  catalog shows the model has no levels (Orchestrator); if the catalog cannot be read, both are
+  passed unchanged and agy decides.
+- `allowed_tools` / `disallowed_tools` → one-run permission rules in `--settings`.
+  `allowed_tools` pre-approves; it does not restrict. Canonical denies: `bash`→`command(*)`,
+  `edit`→`write_file(*)`, `read`→`read_file(*)`, `web_fetch`→`read_url(*),execute_url(*)`;
+  `web_search` warns. Other names must be agy rules such as `command(git status)` or they warn.
+- `auto_approve` → `--dangerously-skip-permissions`. Without it, the adapter pins
+  `toolPermission: request-review` and `agentMode: ""` for the run (overriding a permissive user
+  setting); a tool that needs approval is then auto-denied and the turn can end with no answer,
+  which raises `AgentExecutionError`.
+- `include_thinking` warns (no thinking text in stream-json).
+- Session resume → `--conversation <id>`; an unknown id is rejected.
+- `cost` is always `0.0`; `duration` from `duration_seconds`; `output_tokens` is raw
+  `usage.output_tokens` (thinking is already included).
+- MCP via `agy mcp add|remove` (`~/.gemini/config/mcp_config.json`, no scopes);
+  `list_mcp_servers()` reads that file.

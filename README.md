@@ -8,8 +8,8 @@ and returning the output that can be used programatically as a unified contract
 
 - **One unified contract** — the same `execute`, `stream`, `health_check`, and
   `list_models` API across every agent; swap the backend without changing consuming code.
-- **Seven CLI agents** — Claude Code, OpenCode, Copilot CLI, Codex, Pi, Cursor, and Grok
-  behind a common adapter protocol.
+- **Eight CLI agents** — Claude Code, OpenCode, Copilot CLI, Codex, Pi, Cursor, Grok, and
+  Antigravity behind a common adapter protocol.
 - **Execute or stream** — get one `AgentResponse` (raises `AgentExecutionError` on a failed run),
   or async-iterate normalized `StreamEvent`s with optional thinking/reasoning.
 - **Composable execution policy** — preserve native execution by default, or opt into Linux PID
@@ -21,8 +21,10 @@ and returning the output that can be used programatically as a unified contract
   each CLI, without inference calls, SDK dependencies, or static catalogs.
 - **Health checks** — confirm an agent + model combination actually works before you rely on
   it, read from the event stream rather than unreliable exit codes.
-- **Portable tool control** — one canonical allow/deny vocabulary
-  (`bash, edit, read, web_search, web_fetch`) translated to each CLI's own tool names.
+- **Portable tool control** — one canonical deny vocabulary
+  (`bash, edit, read, web_search, web_fetch`) translated to each CLI's own tool names;
+  `allowed_tools` takes each CLI's native names. Coverage varies by CLI (see the parameter
+  comparison).
 - **Unified MCP management** — register, remove, and list MCP servers across agents through a
   single API.
 - **Package management** — install/register, list, and remove harness packages through a shared

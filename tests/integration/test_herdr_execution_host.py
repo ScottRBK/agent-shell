@@ -17,6 +17,7 @@ from agent_shell.herdr import HerdrPane, HerdrUnavailableError
 from agent_shell.models.agent import AgentExecutionError, AgentType
 from agent_shell.shell import AgentShell
 from tests.unit import (
+    antigravity_fixtures,
     codex_fixtures,
     copilot_fixtures,
     cursor_fixtures,
@@ -992,6 +993,7 @@ async def test_agentshell_abandoned_stream_cleans_up_its_herdr_pane(
             [grok_fixtures.SYSTEM_INIT_EVENT, grok_fixtures.ASSISTANT_TEXT_EVENT,
              grok_fixtures.RESULT_SUCCESS_EVENT],
         ),
+        (AgentType.ANTIGRAVITY, "agy", antigravity_fixtures.PLAIN_REPLY_RUN),
     ],
 )
 async def test_all_adapters_execute_through_the_same_herdr_host(

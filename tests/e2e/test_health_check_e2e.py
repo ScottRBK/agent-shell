@@ -22,6 +22,7 @@ VALID_MODEL = {
     AgentType.PI: "openai-codex/gpt-5.4-mini",
     AgentType.CURSOR: "auto",
     AgentType.GROK: "grok-4.5",
+    AgentType.ANTIGRAVITY: "gemini-4-neon",
 }
 
 BOGUS_MODEL = "definitely-not-a-real-model-xyz"

@@ -506,7 +506,9 @@ input()
         assert "RESTRICTED REVIEW READY" in screen
 
 
-@pytest.mark.parametrize("agent", [a for a in AgentType if a != AgentType.GROK])
+@pytest.mark.parametrize(
+    "agent", [a for a in AgentType if a not in {AgentType.GROK, AgentType.ANTIGRAVITY}],
+)
 async def test_unimplemented_interactive_tool_whitelist_fails_explicitly(agent, tmp_path):
     # Arrange
     shell = AgentShell(agent, execution_host=TmuxExecutionHost())
@@ -514,6 +516,15 @@ async def test_unimplemented_interactive_tool_whitelist_fails_explicitly(agent, 
     # Act / Assert: a review restriction must never be silently ignored.
     with pytest.raises(NotImplementedError, match="allowed_tools"):
         await shell.open_interactive(str(tmp_path), allowed_tools=["read"])
+
+
+async def test_antigravity_interactive_sessions_are_rejected(tmp_path):
+    # Arrange
+    shell = AgentShell(AgentType.ANTIGRAVITY, execution_host=TmuxExecutionHost())
+
+    # Act / Assert: no interactive adapter yet, so nothing may launch.
+    with pytest.raises(NotImplementedError, match="does not support interactive sessions"):
+        await shell.open_interactive(str(tmp_path))
 
 
 @pytest.mark.parametrize("agent,binary,expected", [

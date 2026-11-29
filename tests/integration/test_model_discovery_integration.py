@@ -6,7 +6,7 @@ import pytest
 
 from agent_shell.models.agent import AgentType
 from agent_shell.shell import AgentShell
-
+from tests.unit.antigravity_fixtures import MODELS_OUTPUT as ANTIGRAVITY_MODELS_OUTPUT
 
 # Above Linux's maximum pid_max, so test process IDs cannot identify a live process.
 MOCK_DISCOVERY_PID = 999_999_999
@@ -103,6 +103,8 @@ def _make_discovery_process(agent_type: AgentType, selector: str):
             f"Default model: {selector}\n\n"
             f"Available models:\n  * {selector} (default)\n"
         )
+    if agent_type == AgentType.ANTIGRAVITY:
+        return _make_completed_process(f"{selector}\tSelected Model\n")
     return _make_completed_process(
         f"Available models\n\n{selector} - Selected model\n"
     )
@@ -118,6 +120,7 @@ class TestModelDiscoveryIntegration:
             AgentType.PI,
             AgentType.CURSOR,
             AgentType.GROK,
+            AgentType.ANTIGRAVITY,
         ],
     )
     async def test_text_discovery_rejects_non_utf8_output_clearly(self, agent_type):
@@ -149,6 +152,7 @@ class TestModelDiscoveryIntegration:
                 "--model",
             ),
             (AgentType.GROK, "grok-4.5", "-m"),
+            (AgentType.ANTIGRAVITY, "gemini-4-neon", "--model"),
         ],
     )
     async def test_discovered_selector_reaches_the_cli_unchanged(
@@ -285,6 +289,61 @@ class TestModelDiscoveryIntegration:
         # Act / Assert
         with patch("asyncio.create_subprocess_exec", return_value=process):
             with pytest.raises(RuntimeError, match="Unexpected.*grok models"):
+                await shell.list_models(cwd="/tmp")
+
+    async def test_antigravity_returns_each_model_once_without_its_effort_suffix(self):
+        # Arrange — agy lists one slug per effort level; effort is chosen separately.
+        shell = AgentShell(agent_type=AgentType.ANTIGRAVITY)
+        process = _make_completed_process(ANTIGRAVITY_MODELS_OUTPUT)
+
+        # Act
+        with patch("asyncio.create_subprocess_exec", return_value=process) as mock_exec:
+            models = await shell.list_models(cwd="/tmp")
+
+        # Assert
+        assert models == [
+            "gemini-4-neon", "gemini-4-carbon", "gemini-pro-orchestrator-neon",
+            "gemini-pro-orchestrator", "gemini-pro-orchestrator-argon", "gemini-3.8-flash",
+            "claude-opus-5-5", "gpt-oss-120b",
+        ]
+        assert mock_exec.call_args.args[:2] == ("agy", "models")
+
+    async def test_antigravity_rejects_a_line_that_is_not_a_model_row(self):
+        # Arrange — a header would otherwise be returned as a model called "Available".
+        shell = AgentShell(agent_type=AgentType.ANTIGRAVITY)
+        process = _make_completed_process(
+            "Available models:\ngemini-4-neon-high\tGemini 4 Neon (High)\n",
+        )
+
+        # Act / Assert
+        with (
+            patch("asyncio.create_subprocess_exec", return_value=process),
+            pytest.raises(RuntimeError, match="Unexpected `agy models` output"),
+        ):
+            await shell.list_models(cwd="/tmp")
+
+    async def test_antigravity_rejects_a_lowercase_notice_on_stdout(self):
+        # Arrange — only the tab-separated `slug<TAB>label` row shape is a model.
+        shell = AgentShell(agent_type=AgentType.ANTIGRAVITY)
+        process = _make_completed_process("no models available\n")
+
+        # Act / Assert
+        with (
+            patch("asyncio.create_subprocess_exec", return_value=process),
+            pytest.raises(RuntimeError, match="Unexpected `agy models` output"),
+        ):
+            await shell.list_models(cwd="/tmp")
+
+    async def test_antigravity_reports_why_the_catalog_failed(self):
+        # Arrange
+        shell = AgentShell(agent_type=AgentType.ANTIGRAVITY)
+        process = _make_completed_process(
+            "", stderr="error: authentication required\n", returncode=1,
+        )
+
+        # Act / Assert
+        with patch("asyncio.create_subprocess_exec", return_value=process):
+            with pytest.raises(RuntimeError, match="agy models.*authentication required"):
                 await shell.list_models(cwd="/tmp")
 
     async def test_pi_returns_provider_qualified_model_strings(self):

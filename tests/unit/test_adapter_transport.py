@@ -42,6 +42,7 @@ from agent_shell.adapters.opencode_adapter import OpenCodeAdapter
 from agent_shell.adapters.pi_adapter import PiAdapter
 from agent_shell.adapters.cursor_adapter import CursorAdapter
 from agent_shell.adapters.grok_adapter import GrokAdapter
+from agent_shell.adapters.antigravity_adapter import AntigravityAdapter
 
 
 # Per-adapter builder for the one NDJSON event that carries assistant text, so a
@@ -78,6 +79,14 @@ def _grok_text(text: str) -> dict:
             "message": {"role": "assistant", "content": [{"type": "text", "text": text}]}}
 
 
+
+def _antigravity_text(text: str) -> dict:
+    # Short replies can arrive as one DONE update carrying the whole text.
+    return {"event": "step_update",
+            "step_update": {"step_index": 1, "state": "DONE", "step_type": "agent_response",
+                            "text_delta": text}}
+
+
 ADAPTERS = [
     pytest.param(ClaudeCodeAdapter, _claude_text, id="claude"),
     pytest.param(CodexAdapter, _codex_text, id="codex"),
@@ -86,6 +95,7 @@ ADAPTERS = [
     pytest.param(PiAdapter, _pi_text, id="pi"),
     pytest.param(CursorAdapter, _cursor_text, id="cursor"),
     pytest.param(GrokAdapter, _grok_text, id="grok"),
+    pytest.param(AntigravityAdapter, _antigravity_text, id="antigravity"),
 ]
 
 

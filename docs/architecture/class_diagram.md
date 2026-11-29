@@ -285,6 +285,7 @@ classDiagram
         PI
         CURSOR
         GROK
+        ANTIGRAVITY
     }
 
     claude_ClaudeCodeAdapter --> portexecution_ExecutionHost : holds
@@ -402,8 +403,10 @@ satisfy the contract implicitly without inheritance. Each adapter translates age
 flags and NDJSON output into the shared `StreamEvent`/`AgentResponse` models, while the selected
 `ExecutionHost` owns process creation and returns a per-run `RunHandle`.
 
-The diagram uses `ClaudeCodeAdapter` as the representative adapter. All seven adapters satisfy
-both `AgentAdapter` and `InteractiveAdapter`; interactive event capabilities differ by harness.
+The diagram uses `ClaudeCodeAdapter` as the representative adapter. All eight adapters satisfy
+`AgentAdapter`. All except `AntigravityAdapter` also satisfy `InteractiveAdapter`; Antigravity's
+`open_interactive()` raises `NotImplementedError`. Interactive event capabilities differ by
+harness.
 `open_interactive()` is experimental and requires a host satisfying `InteractiveExecutionHost`.
 Currently only `TmuxExecutionHost` supports it, and only with `NoIsolation`. The adapter supplies
 an `InteractiveLaunch` containing the command, event parser, capabilities, and optional event

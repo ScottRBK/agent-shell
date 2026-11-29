@@ -4,7 +4,7 @@ description: >-
   Use when invoking a CLI coding agent from Python, delegating to a sub-agent, discovering
   available model strings, orchestrating agents, streaming output, resuming sessions,
   restricting tools, or checking agent/model health. Supports Claude Code, OpenCode,
-  Copilot CLI, Codex, Pi, Cursor, and Grok. Keywords: AgentShell, list_models, headless
+  Copilot CLI, Codex, Pi, Cursor, Grok, and Antigravity. Keywords: AgentShell, list_models, headless
   agent, model discovery, subprocess, allowed_tools, disallowed_tools, session_id, cost,
   output_tokens, execution host, PID namespace, isolation policy.
 ---
@@ -21,7 +21,7 @@ passes `model` strings through verbatim and does not manage credentials.
 
 ## When to Use
 
-- You need to invoke Claude Code, OpenCode, Copilot CLI, Codex, Pi, Cursor, or Grok from Python
+- You need to invoke Claude Code, OpenCode, Copilot CLI, Codex, Pi, Cursor, Grok, or Antigravity from Python
 - You want to delegate a coding task to a sub-agent and collect the result
 - You need to orchestrate multi-step workflows across agents
 - You want to stream agent output in real-time
@@ -221,11 +221,11 @@ Both `execute()` and `stream()` take the same parameters.
 |-----------|------|---------|---------|
 | `cwd` | `str` | required | Working directory (must exist, else `ValueError`) |
 | `prompt` | `str` | required | Task or question for the agent |
-| `allowed_tools` | `list[str] \| None` | `None` | Whitelist of tools (agent-native names). `None` = all tools. Honoured by Claude Code, Copilot CLI, Pi, Grok; ignored by OpenCode, Codex and Cursor. **Only actually enforced when `auto_approve=False`** on some agents (see Tool Restriction). |
+| `allowed_tools` | `list[str] \| None` | `None` | Whitelist of tools (agent-native names). `None` = all tools. Honoured by Claude Code, Copilot CLI, Pi, Grok; Antigravity takes agy rules such as `command(git status)` and pre-approves rather than restricts; ignored by OpenCode, Codex and Cursor. **Only actually enforced when `auto_approve=False`** on some agents (see Tool Restriction). |
 | `disallowed_tools` | `list[str] \| None` | `None` | Denylist using a canonical vocabulary (see Tool Restriction). Deny takes precedence over allow **and** over `auto_approve`, but covers only built-in tools. Enforcement varies per agent; unenforceable denies emit a `UserWarning`. |
 | `model` | `str \| None` | `None` | Model alias or name, passed to the CLI verbatim (e.g. `"sonnet"`, `"opencode/big-pickle"`) |
-| `effort` | `str \| None` | `None` | Reasoning effort: `"low"`, `"medium"`, `"high"`, etc. Claude Code, Copilot, Codex, Pi, Grok. **Ignored by OpenCode** (silently) **and Cursor** (warns). |
-| `include_thinking` | `bool` | `False` | Yield `thinking` events in `stream()`. Claude Code, Copilot, Pi, Cursor, Grok. **Dropped by `execute()`** (which keeps only text). |
+| `effort` | `str \| None` | `None` | Reasoning effort: `"low"`, `"medium"`, `"high"`, etc. Claude Code, Copilot, Codex, Pi, Grok, Antigravity (dropped with a warning when agy's catalog shows the model has no levels). **Ignored by OpenCode** (silently) **and Cursor** (warns). |
+| `include_thinking` | `bool` | `False` | Yield `thinking` events in `stream()`. Claude Code, Copilot, Pi, Cursor, Grok; Antigravity warns. **Dropped by `execute()`** (which keeps only text). |
 | `auto_approve` | `bool` | `True` | Skip tool permission prompts. Mapped on every adapter (Pi *requires* a trust decision — the default avoids a hang). **On Claude Code the default `True` sends `--dangerously-skip-permissions`, which bypasses `allowed_tools`.** |
 | `session_id` | `str \| None` | `None` | Resume a previous session |
 
@@ -246,6 +246,7 @@ AgentType.CODEX         # OpenAI Codex CLI
 AgentType.PI            # Pi coding agent
 AgentType.CURSOR        # Cursor CLI (cursor-agent)
 AgentType.GROK          # xAI Grok Build CLI (grok)
+AgentType.ANTIGRAVITY   # Google Antigravity CLI (agy)
 ```
 
 Capabilities differ by agent. `output_tokens` is populated on all of them; the rest varies:
@@ -259,9 +260,11 @@ Capabilities differ by agent. `output_tokens` is populated on all of them; the r
 | Pi | ✅ | ⚠️ `bash`, `edit`, `read` | ✅ | ⚠️ paid providers only | ❌ `0.0` | ❌ raises |
 | Cursor | ❌ warns | ❌ none — warns | ❌ warns | ❌ `0.0` | ✅ real | ✅ user-scope |
 | Grok | ✅ | ✅ all canonical | ✅ | ⚠️ may be `0.0` | ✅ real | ✅ user-scope |
+| Antigravity | ✅ agy rules, pre-approve | ⚠️ all but `web_search` | ✅ | ❌ `0.0` | ✅ real | ✅ |
 
 A `✅` for `allowed_tools` means the flag is passed — but it only *enforces* with
 `auto_approve=False`; `disallowed_tools` covers only built-in tools. See Tool Restriction.
+Antigravity is different again: its `allowed_tools` never restricts (see below).
 
 ## Tool Restriction (Safety)
 
@@ -279,6 +282,14 @@ Two independent controls with **different enforcement** — this trips people up
   verbatim. But it **only covers the agent's built-in tools** — an MCP-provided or
   differently-named write/exec tool bypasses it (verified: with `["edit","bash"]` denied,
   Claude Code still wrote a file via an inherited MCP `create_text_file` tool).
+
+- **Antigravity** — `allowed_tools` takes agy permission rules (`"command(git status)"`,
+  `"read_file(src/)"`) and only **pre-approves** them; it is not a whitelist. Tools that need no
+  approval (workspace reads and writes) stay available. With `auto_approve=False` the adapter
+  pins agy's review mode (overriding a permissive user setting), so an unlisted tool that needs
+  approval is auto-denied, which can end the turn with no answer
+  (`AgentExecutionError`). Verbatim `disallowed_tools` names must also be agy rules, such as
+  `"mcp(server/*)"`; other names warn and are ignored. Canonical `web_search` cannot be denied.
 
 **To actually restrict an agent:**
 
@@ -374,9 +385,9 @@ succeeded = saw_ok and error is None         # absent result => succeeded stays 
   event of every adapter. It reads `0` when the `result` event never arrives (a truncated turn),
   so it is not a standalone liveness check — pair it with the success check above.
 - `cost` — real for Claude Code, Grok (usually), and paid Pi providers; frequently `0.0` for
-  OpenCode, Copilot, Codex, and always `0.0` for Cursor (they don't report it). Grok may also
+  OpenCode, Copilot, Codex, and always `0.0` for Cursor and Antigravity (they don't report it). Grok may also
   report `0.0` on some OAuth/pool paths. Don't treat `cost == 0` as "the call failed".
-- `duration` — real for Claude Code, Copilot CLI, Cursor, and Grok; `0.0` elsewhere.
+- `duration` — real for Claude Code, Copilot CLI, Cursor, Grok, and Antigravity; `0.0` elsewhere.
 
 ## Other Capabilities
 
@@ -410,7 +421,7 @@ logging.getLogger("agent_shell").addHandler(logging.StreamHandler())
 | Stream events live | `async for event in shell.stream(cwd, prompt)` |
 | Continue a conversation | Pass `session_id=response.session_id` |
 | Whitelist tools (Claude/Copilot/Pi/Grok) | `allowed_tools=["Read", "Glob"]` |
-| Deny tools (Claude/OpenCode/Copilot/Pi/Grok) | `disallowed_tools=["edit", "bash"]` |
+| Deny tools (Claude/OpenCode/Copilot/Pi/Grok/Antigravity) | `disallowed_tools=["edit", "bash"]` |
 | Track usage | Read `response.output_tokens` (portable) or `response.cost` |
 | Discover selectable models | `await shell.list_models(cwd)` |
 | Use a specific model | Pass one returned string as `model=...` |

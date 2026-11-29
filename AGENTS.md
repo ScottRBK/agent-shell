@@ -32,6 +32,7 @@ workaround or weakening the test.
 - [x] Pi
 - [x] Cursor
 - [x] Grok
+- [x] Antigravity
 
 ## MCP Server Configuration
 
@@ -62,6 +63,7 @@ All adapters write to user-scope configuration:
 | Codex | `codex mcp add` subprocess | Codex config |
 | Cursor | direct JSON file write | `~/.cursor/mcp.json` |
 | Grok | `grok mcp add --scope user` subprocess | `~/.grok/config.toml` (managed by CLI) |
+| Antigravity | `agy mcp add` subprocess (no scopes) | `~/.gemini/config/mcp_config.json` (managed by CLI) |
 
 Adds are idempotent (update existing entries with the same name). Cursor preserves native fields
 that `MCPServerSpec` cannot represent when an update keeps the same transport, and writes its file
@@ -70,7 +72,8 @@ found. Claude Code listing reads the user-scope `mcpServers`
 entries from `~/.claude.json` directly, avoiding the health checks and human-readable output of
 `claude mcp list`. Cursor manages user-scope MCP entries directly in `~/.cursor/mcp.json` because
 its `mcp` subcommands have no add/remove commands. Grok listing reads user-scope `mcp_servers`
-entries from `~/.grok/config.toml` directly for the same reason. Pi's MCP add/remove/list methods
+entries from `~/.grok/config.toml` directly for the same reason, and Antigravity listing reads
+`~/.gemini/config/mcp_config.json`. Pi's MCP add/remove/list methods
 raise `NotImplementedError`.
 
 ## Package Management
@@ -89,7 +92,7 @@ purpose:
 | **Integration** | Shell -> adapter -> parser, with mocked agent subprocess | Yes | No |
 | **E2E** | Real CLI calls; usually real API costs | No (local only) | Yes |
 
-The model-discovery E2E test is the exception: it calls all seven real CLIs but only reads
+The model-discovery E2E test is the exception: it calls all eight real CLIs but only reads
 metadata, so it sends no inference request and incurs no model-token cost.
 
 Integration tests mirror the E2E tests but substitute mocked subprocesses emitting captured CLI
