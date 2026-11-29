@@ -1,9 +1,10 @@
 # Agent CLI Parameter Comparison
 
 Comparison of headless/non-interactive configuration across supported CLI coding agents.
-Last updated: 2026-10-15
+Last updated: 2026-11-29
 
-> The summary matrix below has no Pi, Cursor, or Grok column (it predates those adapters);
+> The summary matrix below has no Pi, Cursor, Grok, or Antigravity column (it predates those
+> adapters);
 > see the per-agent detail sections, the model-discovery section, and the
 > `disallowed_tools` table.
 
@@ -43,6 +44,7 @@ existing discovery and authentication behaviour.
 | Pi | Skill paths, extension files, package directories/files | Pinned npm and explicit-ref Git |
 | Cursor | Native plugin directories (can bundle skills) | Unsupported |
 | Grok | Unsupported on the current root CLI adapter | Unsupported |
+| Antigravity | Unsupported | Unsupported |
 
 | Harness | Exclude personal/project resources | Exact native MCP selection |
 |---|---|---|
@@ -53,6 +55,7 @@ existing discovery and authentication behaviour.
 | Pi | Both together; requires `mcp_servers=[]` | None only (`[]`) |
 | Cursor | Unsupported | Unsupported |
 | Grok | Unsupported | Unsupported |
+| Antigravity | Unsupported | Unsupported |
 
 | Harness | Exclude instruction files | Exclude home `SYSTEM.md` |
 |---|---|---|
@@ -63,6 +66,7 @@ existing discovery and authentication behaviour.
 | Pi | `--no-context-files` | Supported, with interactive restriction below |
 | Cursor | Unsupported | Unsupported option |
 | Grok | Unsupported | Unsupported option |
+| Antigravity | Unsupported | Unsupported option |
 
 An unsupported option raises `NotImplementedError`; malformed or missing paths raise `ValueError`.
 Resource combinations and all Pi package sources are checked before package installation or agent
@@ -169,6 +173,7 @@ Discovery reads CLI metadata and makes no inference call.
 | Pi | `pi --no-approve --list-models` | `provider/model` |
 | Cursor | `cursor-agent models` | ID before the first ` - ` |
 | Grok | `grok models` | name after optional `* `, before `(default)` |
+| Antigravity | `agy models` | slug without its effort suffix, once per model |
 
 Important semantics:
 
@@ -190,7 +195,7 @@ Important semantics:
 
 The behavior was verified against the installed CLIs on 2026-08-08 without inference
 spend (Grok included). CI covers captured real outputs through `AgentShell`; a local E2E
-test checks all seven real discovery commands.
+test checks all eight real discovery commands.
 
 ## Claude Code
 
@@ -360,6 +365,73 @@ Measured against grok 1.0.0 (3cd0d0cbce) on 2026-08-08.
   grok.com account; execution requires auth
 - **Project rules**: reads `AGENTS.md` and `CLAUDE.md` (Claude Code compatible)
 
+## Antigravity (Google)
+
+Flags below are the ones the adapter actually emits (`_build_command` in
+`src/agent_shell/adapters/antigravity_adapter.py`); this is not a full survey of the CLI.
+Measured against agy 1.5.20 on 2026-11-29. The public docs lag the CLI: `--settings` and the
+`agy mcp` subcommands exist in 1.5.20 but were not yet documented.
+
+- **Headless mode**: `-p <prompt>` with `--output-format stream-json`: NDJSON whose top-level
+  `event` is `init` (carries `conversation_id`), `step_update`, or `result`. A prompt that
+  starts with `-` is passed correctly (e2e)
+- **Text**: arrives as `text_delta` fragments spread over a step's ACTIVE updates and its final
+  DONE update (which can carry a fragment too). The adapter joins each step's fragments and
+  emits one `text` event per step; per-fragment events would break execute()'s newline join
+  (same class of bug as issue #6). Fragments received before a run is killed are kept
+- **Model**: `--model`. `agy models` prints `slug<TAB>label`, and slugs carry the effort
+  (`gemini-4-neon-high`). `list_models()` returns each base name once (`gemini-4-neon`); base
+  names are accepted with or without `--effort` (measured for Gemini, Claude and GPT-OSS)
+- **Effort**: `--effort low|medium|high|xhigh|max`. agy rejects a slug whose suffix disagrees
+  with `--effort`, and rejects any `--effort` for models without levels (Orchestrator). The
+  adapter reconciles both, so callers pass a model name and an effort like any other agent:
+  a suffixed slug plus an effort becomes base name + effort (warning when they disagree); for
+  an unsuffixed name plus an effort it runs `agy models` (about 1.5 s) and drops the effort
+  with a warning when the model has no levels. If that lookup fails, both pass unchanged
+- **Allowed / disallowed tools**: no flags. The adapter passes per-run permission rules as
+  `--settings '{"permissions":{"allow":[...],"deny":[...]}}'`. Measured: `--settings` is never
+  saved, it merges with the user's own `settings.json` rules (a user deny rule still applied),
+  and a deny applies even with `--dangerously-skip-permissions`. `allowed_tools` pre-approves
+  like Claude Code's `--allowed-tools`; it does not restrict the agent to that list. Rules must
+  be `action(target)` with action `read_file`, `write_file`, `read_url`, `execute_url`,
+  `command`, `mcp` or `unsandboxed`; agy silently ignores other rules, so the adapter warns
+  and drops them
+- **Auto-approve**: `--dangerously-skip-permissions`. Without it, the adapter pins
+  `"toolPermission": "request-review"` and `"agentMode": ""` in `--settings` for the run.
+  Measured: a user's `toolPermission: always-proceed` otherwise made agy run commands with no
+  approval, and pinning restored denial (allow rules still apply). `agentMode: auto` runs
+  sandboxed commands automatically per the docs; its effect could not be observed on the test
+  machine. Headless agy then auto-denies any tool that needs approval (shell commands; workspace
+  reads and writes are allowed).
+  One denial ends the whole turn, often with an EMPTY `response` while `status` is `SUCCESS`
+  and the exit code is 0. Only `result.denied_actions` and stderr show it. The adapter reports
+  that case as a failure naming the denied action and the rule shape that allows it
+- **Thinking**: stream-json reports `thinking_tokens` but no thinking text, so
+  `include_thinking` warns once and has no effect
+- **Session**: `--conversation <id>` (aliases `--resume`, `-r`). The resumed run reports the
+  SAME `conversation_id` and remembers earlier turns, and an unknown id is rejected (exit 1,
+  status ERROR, `conversation "<id>" not found`), so id identity is real evidence the CLI
+  continued that conversation (measured 2026-11-29). Conversations are scoped to the working
+  directory. A caller cannot choose an id in advance
+- **Usage**: `result.usage.output_tokens` already includes `thinking_tokens` (input + output =
+  total), so the adapter reports it raw. There is no cost field, so `cost` is `0.0`.
+  `duration = result.duration_seconds`
+- **MCP**: `agy mcp add --type stdio [--env K=V]... <name> -- <command> [args]` or
+  `agy mcp add --type http [--header "K: V"]... <name> <url>` (add-or-update, replacing the
+  whole entry; flags must precede the name; no scope flag). agy reads a leading `-` as an
+  option (`--help` prints help and exits 0), so the adapter rejects a name or URL that starts
+  with `-`. `agy mcp remove -- <name>` removes; a missing name exits 1 with
+  `MCP server "<name>" not found`, which the adapter turns into a warning (any other failure
+  raises). Both edit
+  `~/.gemini/config/mcp_config.json` (`mcpServers`; http entries use `serverUrl`, with `url` as
+  an alias), which agy writes with mode `0644`. Listing reads that file directly because
+  `agy mcp list` prints a table without env or headers. A fresh install leaves it empty
+- **Resources**: skills load only from fixed native locations (`.agents/skills`,
+  `~/.gemini/config/skills`); there is no per-run flag, so per-session resources are unsupported
+- **Interactive**: not implemented; `open_interactive` raises `NotImplementedError`
+- **Auth**: run `agy` interactively once to sign in; headless runs use the cached credentials
+  and fail with an authentication error rather than hanging when there are none
+
 ## Pi
 
 Flags below are the ones the adapter actually emits (`_build_command` in
@@ -416,6 +488,7 @@ through **verbatim** (e.g. `mcp__server__tool`, or a harness-specific name like 
 | Cursor | none (no per-call flag) | tool policy is config-file only (`.cursor/cli.json`); the adapter has no `canonical → native` map, so **every** deny (canonical or verbatim) warns and is ignored |
 | Pi | `--exclude-tools` (comma-joined) | `edit` → `edit,write`; no web tool, so those warn |
 | Grok | `--disallowed-tools` (comma-joined) | `bash`→`run_terminal_cmd` (not init.tools' `run_terminal_command`); `edit`→`search_replace,write`; `read`→`read_file`; web tools one-to-one |
+| Antigravity | `--settings` deny rules, this run only | `bash`→`command(*)`; `edit`→`write_file(*)`; `read`→`read_file(*)`; `web_fetch`→`read_url(*),execute_url(*)`; `web_search` **warns** (measured: no rule stops `search_web`). Verbatim names must be agy rules `action(target)`, otherwise they warn |
 
 When an adapter cannot honor a requested canonical deny it emits a `UserWarning` listing
 the ignored names rather than silently dropping the deny (fail-loud). A caller who knows a

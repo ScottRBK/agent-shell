@@ -8,6 +8,7 @@ suite and the execute-outcome suite share one table instead of each growing its 
 
 import pytest
 
+from agent_shell.adapters.antigravity_adapter import AntigravityAdapter
 from agent_shell.adapters.claude_code_adapter import ClaudeCodeAdapter
 from agent_shell.adapters.codex_adapter import CodexAdapter
 from agent_shell.adapters.copilot_cli_adapter import CopilotCLIAdapter
@@ -16,6 +17,10 @@ from agent_shell.adapters.grok_adapter import GrokAdapter
 from agent_shell.adapters.opencode_adapter import OpenCodeAdapter
 from agent_shell.adapters.pi_adapter import PiAdapter
 
+from tests.unit.antigravity_fixtures import (
+    RESULT_SUCCESS_EVENT as ANTIGRAVITY_RESULT_SUCCESS,
+    UNKNOWN_CONVERSATION_RUN as ANTIGRAVITY_ERROR_RUN,
+)
 from tests.unit.codex_fixtures import TURN_COMPLETED_EVENT
 from tests.unit.copilot_fixtures import (
     RESULT_EVENT_ERROR as COPILOT_RESULT_ERROR,
@@ -39,6 +44,7 @@ ADAPTERS = [
     pytest.param(PiAdapter, id="pi"),
     pytest.param(CursorAdapter, id="cursor"),
     pytest.param(GrokAdapter, id="grok"),
+    pytest.param(AntigravityAdapter, id="antigravity"),
 ]
 
 # The one NDJSON event each CLI ends a SUCCESSFUL run with — what every adapter normalizes
@@ -51,6 +57,7 @@ OK_RESULT_EVENT = {
     PiAdapter: AGENT_END_TEXT_EVENT,
     CursorAdapter: RESULT_SUCCESS_EVENT,
     GrokAdapter: GROK_RESULT_SUCCESS,
+    AntigravityAdapter: ANTIGRAVITY_RESULT_SUCCESS,
 }
 
 # A terminal result that reports failure — StreamEvent(type="result", content="error").
@@ -63,6 +70,7 @@ ERROR_RESULT_EVENT = {
     PiAdapter: AGENT_END_ERROR_EVENT,
     CursorAdapter: RESULT_ERROR_EVENT,
     GrokAdapter: GROK_RESULT_ERROR,
+    AntigravityAdapter: ANTIGRAVITY_ERROR_RUN[0],
 }
 
 ERROR_RESULT_ADAPTERS = [

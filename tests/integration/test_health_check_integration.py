@@ -26,6 +26,7 @@ from tests.unit import copilot_fixtures as cp_fx
 from tests.unit import pi_fixtures as pi_fx
 from tests.unit import cursor_fixtures as cursor_fx
 from tests.unit import grok_fixtures as grok_fx
+from tests.unit import antigravity_fixtures as agy_fx
 
 
 def _make_mock_process(ndjson_lines: list[dict], returncode: int = 0, stderr: bytes = b""):
@@ -58,6 +59,7 @@ HAPPY = {
                        cursor_fx.RESULT_SUCCESS_EVENT],
     AgentType.GROK: [grok_fx.SYSTEM_INIT_EVENT, grok_fx.ASSISTANT_TEXT_EVENT,
                      grok_fx.RESULT_SUCCESS_EVENT],
+    AgentType.ANTIGRAVITY: agy_fx.PLAIN_REPLY_RUN,
 }
 
 

@@ -240,7 +240,7 @@ def test_new_source_areas_require_classification(source_copy, module, contract):
 
 
 @pytest.mark.parametrize("agent", [
-    "claude_code", "codex", "copilot_cli", "cursor", "grok", "opencode", "pi",
+    "antigravity", "claude_code", "codex", "copilot_cli", "cursor", "grok", "opencode", "pi",
 ])
 def test_every_concrete_agent_is_protected(source_copy, agent):
     # Arrange

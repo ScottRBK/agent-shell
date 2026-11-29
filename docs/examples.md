@@ -349,13 +349,16 @@ response = await shell.execute(
 
 - `edit` covers write/edit/notebook-edit (it fans out on harnesses that split them).
 - Any name outside the canonical set passes through **verbatim** (e.g. an MCP tool
-  `mcp__server__tool`, or a harness-specific name like `Write`, or Copilot's `view`).
+  `mcp__server__tool`, or a harness-specific name like `Write`, or Copilot's `view`). On
+  Antigravity a verbatim name must be an agy permission rule such as `mcp(server/*)`; any other
+  name warns and is ignored, because agy itself ignores rules it cannot parse.
 - Deny takes precedence over auto-approve on every backend that supports it.
 - Where a backend cannot enforce a deny, the adapter emits a `UserWarning` listing the
   ignored tools rather than failing silently. Coverage varies: Claude, OpenCode, and Grok
-  enforce all five canonical names; Copilot enforces only `bash`/`edit` canonically (use a
-  verbatim name for its other tools); Codex can only deny `web_search`; Cursor cannot
-  enforce any per-call deny (its tool policy lives in `.cursor/cli.json`).
+  enforce all five canonical names; Antigravity enforces all but `web_search`; Copilot
+  enforces only `bash`/`edit` canonically (use a verbatim name for its other tools); Codex can
+  only deny `web_search`; Cursor cannot enforce any per-call deny (its tool policy lives in
+  `.cursor/cli.json`).
 - Denying `edit` or `read` is **best-effort**: a model can still modify or read files through
   the shell, so also deny `bash` when you need a hard file boundary.
 
@@ -449,6 +452,39 @@ print(f"Cost: ${response.cost:.4f}")
 > MCP add/remove/list are supported via `grok mcp` with **user scope only**
 > (`~/.grok/config.toml`).
 
+## Antigravity
+
+```python
+from agent_shell.shell import AgentShell
+from agent_shell.models.agent import AgentType
+
+shell = AgentShell(agent_type=AgentType.ANTIGRAVITY)
+
+response = await shell.execute(
+    cwd="/path/to/project",
+    prompt="Can you tell me about this project?",
+    model="gemini-4-neon",
+    effort="high",
+)
+
+print(response.response)
+print(f"Session: {response.session_id}")
+```
+
+> **Note:** Antigravity runs headlessly via `agy -p --output-format stream-json`. Pass a model
+> name from `list_models()` (for example `gemini-4-neon`) and an `effort` separately. A slug
+> that already ends in an effort (`gemini-4-neon-high`) plus an `effort` becomes the base name
+> plus `--effort`. When agy's own catalog shows that a model has no effort levels, the adapter
+> drops the effort with a warning; if the catalog cannot be read, both are passed unchanged and
+> agy decides. With `auto_approve=True` (the default) the adapter passes
+> `--dangerously-skip-permissions`. Without it, the adapter pins agy's review mode for the run
+> (overriding a permissive user setting), agy auto-denies any tool that needs approval, and the
+> turn can end with no answer, which raises `AgentExecutionError`. `allowed_tools`
+> pre-approves the listed rules; it does not restrict the agent to them. `allowed_tools`
+> and `disallowed_tools` travel as one-run permission rules in `--settings` (for example
+> `allowed_tools=["command(git status)"]`). `cost` is always `0.0`. MCP add/remove use
+> `agy mcp`; listing reads `~/.gemini/config/mcp_config.json`.
+
 ## MCP Servers
 
 Register MCP servers for any supported agent through a unified API. All adapters use user-scope
@@ -493,9 +529,9 @@ await shell.add_mcp_server(MCPServerSpec(
 that `MCPServerSpec` cannot represent when an update keeps the same transport. The configuration
 is written atomically with user-only permissions. `remove_mcp_server` warns rather than raises
 when the named server is not found. `list_mcp_servers()` works for
-Claude Code, OpenCode, Copilot CLI, Codex, Cursor, and Grok. Claude Code reads user-scope
-entries directly from `~/.claude.json`, Cursor from `~/.cursor/mcp.json`, and Grok from
-`~/.grok/config.toml`, so listing does not launch configured servers for health checks. MCP
+Claude Code, OpenCode, Copilot CLI, Codex, Cursor, Grok, and Antigravity. Claude Code reads
+user-scope entries directly from `~/.claude.json`, Cursor from `~/.cursor/mcp.json`, Grok from
+`~/.grok/config.toml`, and Antigravity from `~/.gemini/config/mcp_config.json`, so listing does not launch configured servers for health checks. MCP
 is not supported for Pi; all three MCP methods raise `NotImplementedError`.
 
 ## Packages and local extensions

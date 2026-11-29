@@ -7,6 +7,7 @@ from typing import AsyncIterator
 from agent_shell.ports.agent import AgentAdapter
 from agent_shell.models.resources import SessionResources
 from agent_shell.resources import ResourceSelection, resource_session
+from agent_shell.adapters.antigravity_adapter import AntigravityAdapter
 from agent_shell.adapters.claude_code_adapter import ClaudeCodeAdapter
 from agent_shell.adapters.codex_adapter import CodexAdapter
 from agent_shell.adapters.copilot_cli_adapter import CopilotCLIAdapter
@@ -44,6 +45,7 @@ _ADAPTERS: dict[AgentType, type[AgentAdapter]] = {
         AgentType.PI: PiAdapter,
         AgentType.CURSOR: CursorAdapter,
         AgentType.GROK: GrokAdapter,
+        AgentType.ANTIGRAVITY: AntigravityAdapter,
 }
 
 _ISOLATION_POLICY_ENV = "AGENTSHELL_ISOLATION_POLICY"

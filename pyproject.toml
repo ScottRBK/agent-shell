@@ -42,6 +42,7 @@ id = "concrete-adapters"
 name = "Only composition imports concrete agent adapters"
 type = "protected"
 protected_modules = [
+    "agent_shell.adapters.antigravity_adapter",
     "agent_shell.adapters.claude_code_adapter",
     "agent_shell.adapters.codex_adapter",
     "agent_shell.adapters.copilot_cli_adapter",
@@ -81,8 +82,8 @@ containers = ["agent_shell.adapters"]
 exhaustive = true
 layers = [
     """\
-    claude_code_adapter | codex_adapter | copilot_cli_adapter | cursor_adapter | \
-    grok_adapter | opencode_adapter | pi_adapter\
+    antigravity_adapter | claude_code_adapter | codex_adapter | copilot_cli_adapter | \
+    cursor_adapter | grok_adapter | opencode_adapter | pi_adapter\
     """,
     "model_discovery | pi_resources",
     "health : response : outcome : process_failure : stderr_format : tool_denial",
