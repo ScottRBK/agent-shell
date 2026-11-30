@@ -1,35 +1,42 @@
 ![AgentShell — run CLI coding agents from Python](docs/assets/agentshell-banner.png?v=rounded)
 
 <h1 align="center">Agent Shell</h1>
-Agent Shell is a light weight abstraction for executing a cli coding agent headlessly
-and returning the output that can be used programatically as a unified contract
+
+Agent Shell is a lightweight abstraction for executing a CLI coding agent headlessly
+and returning its output through a unified contract that you can use programmatically.
 
 ## Features
 
-- **One unified contract** — the same `execute`, `stream`, `health_check`, and
-  `list_models` API across every agent; swap the backend without changing consuming code.
-- **Eight CLI agents** — Claude Code, OpenCode, Copilot CLI, Codex, Pi, Cursor, Grok, and
-  Antigravity behind a common adapter protocol.
-- **Execute or stream** — get one `AgentResponse` (raises `AgentExecutionError` on a failed run),
-  or async-iterate normalized `StreamEvent`s with optional thinking/reasoning.
-- **Composable execution policy** — preserve native execution by default, or opt into Linux PID
-  namespace isolation without changing an agent adapter.
-- **Session resumption** — continue any conversation by passing back its `session_id`.
-- **Normalized cost & tokens** — consistent `cost` and `output_tokens` (reasoning included)
-  regardless of how each CLI reports them.
-- **Model discovery** — retrieve the exact account/workspace-aware model strings accepted by
-  each CLI, without inference calls, SDK dependencies, or static catalogs.
-- **Health checks** — confirm an agent + model combination actually works before you rely on
-  it, read from the event stream rather than unreliable exit codes.
-- **Portable tool control** — one canonical deny vocabulary
-  (`bash, edit, read, web_search, web_fetch`) translated to each CLI's own tool names;
-  `allowed_tools` takes each CLI's native names. Coverage varies by CLI (see the parameter
-  comparison).
-- **Unified MCP management** — register, remove, and list MCP servers across agents through a
-  single API.
-- **Package management** — install/register, list, and remove harness packages through a shared
-  API, with Pi as the first supported agent.
-- **Async & dependency-free** — pure `asyncio`, zero runtime dependencies, Python 3.12+.
+| Feature | What it does |
+|---|---|
+| **One API** | `execute`, `stream`, `health_check`, `list_models` work the same for every agent |
+| **Execute or stream** | Get one `AgentResponse`, or iterate `StreamEvent`s (thinking optional) |
+| **Session resume** | Pass back a `session_id` to continue a conversation |
+| **Cost and tokens** | `cost` and `output_tokens` (reasoning included) reported the same way |
+| **Model discovery** | List the model strings each CLI accepts for your account, no inference |
+| **Health checks** | Check an agent and model work, judged from the event stream, not exit codes |
+| **Tool control** | One deny list for all CLIs: `bash`, `edit`, `read`, `web_search`, `web_fetch` |
+| **Isolation** | Native execution by default, or opt into Linux PID namespace isolation |
+| **MCP servers** | Add, remove and list MCP servers through one API |
+| **Packages** | Add, list and remove harness packages |
+| **No dependencies** | Pure `asyncio`, zero runtime dependencies, Python 3.12+ |
+
+## Supported agents
+
+| Agent | `AgentType` | CLI | MCP servers | Packages |
+|---|---|---|:-:|:-:|
+| Claude Code | `CLAUDE_CODE` | `claude` | ✓ | — |
+| OpenCode | `OPENCODE` | `opencode` | ✓ | — |
+| Copilot CLI | `COPILOT_CLI` | `copilot` | ✓ | — |
+| Codex | `CODEX` | `codex` | ✓ | — |
+| Pi | `PI` | `pi` | — | ✓ |
+| Cursor | `CURSOR` | `cursor-agent` | ✓ | — |
+| Grok | `GROK` | `grok` | ✓ | — |
+| Antigravity | `ANTIGRAVITY` | `agy` | ✓ | — |
+
+Pick an agent with `AgentShell(agent_type=AgentType.CODEX)`. Install each CLI separately and put
+it on your `PATH`. Tool control and other options differ per CLI; see the
+[agent parameter comparison](docs/development/agent_parameter_comparison.md).
 
 ## Installation
 
