@@ -92,7 +92,7 @@ RESULT_EVENT_SUCCESS = {
     # Claude Code reports cumulative token usage on the (single) result event. The original
     # fixture omitted `usage`, which wrongly suggested Claude reports no tokens — refreshed
     # from a live stream-json run so the output_tokens path is exercised (see
-    # docs/development/total_token_count.md §7).
+    # docs/plans/total_token_count.md §7).
     "usage": {
         "input_tokens": 4,
         "cache_creation_input_tokens": 0,
