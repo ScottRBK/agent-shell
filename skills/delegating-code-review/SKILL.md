@@ -1,195 +1,99 @@
 ---
 name: delegating-code-review
-description: Use when you have made code changes and want another CLI agent to review them before committing or continuing — a second-opinion, security, correctness, requirements, or test-coverage review, or a cross-agent independent review. Keywords: reviewer agent, read-only review, disallowed_tools, git diff review, review uncommitted changes.
+description: >-
+  Delegate an independent, read-only code review of uncommitted changes, a commit, or a
+  diff range to another CLI agent via AgentShell before committing or finishing work.
 ---
 
-# Delegating Code Review to Another Agent
+# Delegating Code Review via AgentShell
 
-Use AgentShell to invoke another CLI agent to review changes in a repository. The reviewing
-agent has its own tools — point it at the repo, tell it what to look at, and let it run
-`git diff` itself.
+Use AgentShell to run an **independent** CLI agent as a **read-only** reviewer.
+Read [invoking-cli-agents](../invoking-cli-agents/SKILL.md) for setup and [harnesses-and-tools.md](../invoking-cli-agents/harnesses-and-tools.md) before changing harness-specific tool controls or `auto_approve`.
 
-Assumes familiarity with AgentShell basics. See [invoking-cli-agents](../invoking-cli-agents/SKILL.md)
-for setup, the full parameter list, and the per-agent capability matrix.
+## Step 1: Pick an Independent Harness and Read-Only Tier
 
-## When to Use
+Choose a different agent or model from the one that wrote the code, then enforce read-only access at the tier matching your risk level and harness (prompt instructions alone are advisory):
 
-- You have made code changes and want a second opinion before committing
-- You want to validate that changes meet requirements before marking work complete
-- You need a security, performance, or correctness review
-- You want to check for regressions or unintended side effects
+| Tier | When to use | Harness configuration |
+|---|---|---|
+| **1 — Read + `git diff` (defence-in-depth)** | Trusted repo; reviewer runs `git diff` itself (shell can still write) | **Claude Code**: `allowed_tools=["Read", "Glob", "Grep", "Bash"], auto_approve=False, resources=SessionResources(mcp_servers=[])`<br>**OpenCode / Copilot CLI / Grok / Antigravity**: `disallowed_tools=["edit"]` (keep `auto_approve=True`)<br>**Pi**: `allowed_tools=["read", "bash", "grep", "find", "ls"], auto_approve=False, resources=SessionResources(mcp_servers=[], inherit_personal_resources=False, inherit_project_resources=False)` (or `disallowed_tools=["edit"]`) |
+| **2 — No-shell built-in read-only** | Trusted repo; you capture `git diff` and inline it in the prompt | **Claude Code**: `disallowed_tools=["edit", "bash"]` (or `allowed_tools=["Read", "Glob", "Grep"], auto_approve=False`), plus `resources=SessionResources(mcp_servers=[])`<br>**OpenCode / Copilot CLI / Grok / Antigravity**: `disallowed_tools=["edit", "bash"]`<br>**Pi**: `disallowed_tools=["edit", "bash"], resources=SessionResources(mcp_servers=[])` |
+| **3 — External OS sandbox** | **Required for Codex and Cursor** (neither can deny `edit`/`bash` via AgentShell — both warn and keep write access), or **any** harness reviewing untrusted/prompt-injection-prone input | Inline `git diff` in the prompt and run under a read-only mount, container, or restricted OS user (or choose a Tier 1/2 harness above) |
 
-## Keep the Reviewer Read-Only
+> On harnesses without `SessionResources(mcp_servers=[])`, call `await reviewer.list_mcp_servers()` if inherited MCP write tools are a concern and deny them verbatim or use Tier 3.
 
-A reviewer should not modify the code it reviews. Don't rely on a "don't edit files"
-instruction in the prompt — restrict the tools. But mind how the two controls actually enforce
-(the [core skill](../invoking-cli-agents/SKILL.md#tool-restriction-safety) has the detail):
+*Step check*: reviewer harness/model is independent of the author, and the chosen tier actually enforces read-only on that harness (no dropped-deny `UserWarning`).
 
-- **Claude Code / Copilot / Pi** — whitelist read + git tools **and set `auto_approve=False`**.
-  The whitelist is *inert under the default `auto_approve=True`* (`--dangerously-skip-permissions`
-  auto-approves everything), so the `auto_approve=False` is what makes it bite:
-  `allowed_tools=["Read", "Glob", "Grep", "Bash"], auto_approve=False`.
-- **OpenCode** — it ignores `allowed_tools`, but its denylist **is** genuinely enforced (a
-  per-subprocess `OPENCODE_PERMISSION` env var), and deny beats `auto_approve`, so keep the
-  default `auto_approve=True`: `disallowed_tools=["edit"]`.
-- **Codex / Cursor** — **in-library tool scoping gives you nothing here.** They ignore
-  `allowed_tools`, *and* they cannot enforce `disallowed_tools=["edit"]`. Codex can only deny
-  `web_search`; anything else prints
-  `UserWarning: Codex can only deny web_search; ignoring ['edit']` and the reviewer then runs
-  with unrestricted write access. Cursor has no per-call deny at all (its tool policy lives in
-  `.cursor/cli.json`). If a Codex/Cursor reviewer must not write, enforce it outside the
-  library: capture `git diff` yourself and pass it in the prompt, run the reviewer under an
-  OS-level read-only sandbox, and/or use a different agent type when read-only really matters.
+## Step 2: Run the Review and Catch Failures Loudly
 
-**This is defence-in-depth, not a sandbox.** Any reviewer that keeps `bash` (for `git diff`) can
-still write via the shell, and in-library scoping doesn't cover MCP-provided tools. For a *hard*
-guarantee — an untrusted model, or reviewing hostile input that could prompt-inject the reviewer
-— capture `git diff` yourself, pass it in the prompt, remove the shell too
-(`disallowed_tools=["edit", "bash"]`, or `allowed_tools=["Read","Glob","Grep"], auto_approve=False`),
-and/or run under an OS-level read-only mount.
-
-## Review Uncommitted Changes
+Point the reviewer at the target scope (uncommitted changes, a specific commit, or `main..HEAD`), ask for severity-tagged findings (`CRITICAL`, `WARNING`, `SUGGESTION`), and catch `AgentExecutionError` so a failed or truncated run never looks like "no issues found":
 
 ```python
+import asyncio
+from agent_shell.models.agent import AgentExecutionError, AgentType
+from agent_shell.models.resources import SessionResources
 from agent_shell.shell import AgentShell
-from agent_shell.models.agent import AgentType
 
 reviewer = AgentShell(agent_type=AgentType.CLAUDE_CODE)
-
-review = await reviewer.execute(
-    cwd="/path/to/project",
-    prompt="""Review the uncommitted changes in this repository.
-Focus on correctness, security, and design.
-Flag issues by severity: CRITICAL, WARNING, or SUGGESTION.""",
-    allowed_tools=["Read", "Glob", "Grep", "Bash"],   # read + git, no edit tool
-    auto_approve=False,                               # required for the whitelist to enforce
-    model="sonnet",
-)
-```
-
-The reviewer will run `git diff` itself, read surrounding code for context, and report findings.
-
-## Handling a Failed Review
-
-A failed reviewer run raises `AgentExecutionError` instead of returning a response — catch it
-so a crashed or rate-limited reviewer doesn't look like a silent "no issues found":
-
-```python
-from agent_shell.models.agent import AgentExecutionError
+review_resources = SessionResources(mcp_servers=[])
 
 try:
-    review = await reviewer.execute(
-        cwd="/path/to/project",
-        prompt="Review the uncommitted changes in this repository.",
-        allowed_tools=["Read", "Glob", "Grep", "Bash"],
-        auto_approve=False,
-        model="sonnet",
+    review = await asyncio.wait_for(
+        reviewer.execute(
+            cwd="/path/to/project",
+            prompt=(
+                "Review the uncommitted changes in this repository (run git diff). "
+                "Focus on correctness, security, and design. "
+                "Classify findings as CRITICAL, WARNING, or SUGGESTION."
+            ),
+            allowed_tools=["Read", "Glob", "Grep", "Bash"],
+            auto_approve=False,
+            resources=review_resources,
+            model="sonnet",
+        ),
+        timeout=300,
     )
 except AgentExecutionError as e:
-    print(f"review failed: {e}")   # e.g. "500 model name=... failed to load"
+    print(f"Review failed: {e}")
     raise
 ```
 
-## Review a Specific Commit or Range
-
-Point the reviewer at a particular changeset — only the prompt changes.
-
-```python
-review = await reviewer.execute(
-    cwd="/path/to/project",
-    prompt="""Review the changes in commit abc1234.
-Focus on correctness, security, and design.
-Flag issues by severity: CRITICAL, WARNING, or SUGGESTION.""",
-    allowed_tools=["Read", "Glob", "Grep", "Bash"],
-    auto_approve=False,
-    model="sonnet",
-)
-
-# Or a range:  "Review all changes between main and HEAD. ..."
-```
-
-## Follow Up
-
-Use session resumption to ask the reviewer to clarify or elaborate.
-
-```python
-clarification = await reviewer.execute(
-    cwd="/path/to/project",
-    prompt="Explain the security concern in more detail and suggest a specific fix.",
-    allowed_tools=["Read", "Glob", "Grep", "Bash"],
-    auto_approve=False,
-    model="sonnet",
-    session_id=review.session_id,
-)
-```
-
-## Cross-Agent Review
-
-Use a different agent or model than the one that wrote the code for genuine independence.
-OpenCode ignores `allowed_tools`, so restrict it with `disallowed_tools` instead — that deny
-*is* enforced. Don't swap `AgentType.CODEX` or `AgentType.CURSOR` into this example expecting
-the same protection: they drop the deny with only a `UserWarning`.
+Cross-agent variant (OpenCode, Grok, Antigravity, Copilot CLI, or Pi — using canonical `disallowed_tools` under default `auto_approve=True`):
 
 ```python
 reviewer = AgentShell(agent_type=AgentType.OPENCODE)
-
-review = await reviewer.execute(
-    cwd="/path/to/project",
-    prompt="""Review the uncommitted changes in this repository.
-Focus on correctness, security, and design.
-Flag issues by severity: CRITICAL, WARNING, or SUGGESTION.""",
-    disallowed_tools=["edit"],          # enforced: cannot Edit/Write/patch
-    model="github-copilot/gpt-5.4",
+review = await asyncio.wait_for(
+    reviewer.execute(
+        cwd="/path/to/project",
+        prompt="Review changes in main..HEAD. Classify findings as CRITICAL, WARNING, or SUGGESTION.",
+        disallowed_tools=["edit"],  # add "bash" + inline git diff for Tier 2
+        model="github-copilot/gpt-5.4",
+    ),
+    timeout=300,
 )
 ```
 
-> OpenCode reports `cost` as `0.0` for many models — use `output_tokens` if you need a usage
-> figure. And a failed reviewer run raises `AgentExecutionError` rather than returning — wrap
-> the call (see [Handling a Failed Review](#handling-a-failed-review) below), since OpenCode can
-> truncate a review with no terminal event and no error (see the core skill's Error Handling).
+*Step check*: `execute()` returned a completed response with no `AgentExecutionError` and no unexpected dropped-deny `UserWarning`.
 
-## Prompt Patterns
+## Step 3: Triage Findings and Follow Up
 
-### General Review
-```
-Review the uncommitted changes in this repository.
-Focus on correctness, security, and design.
-Flag issues by severity: CRITICAL, WARNING, or SUGGESTION.
-```
+1. Resume with `session_id=review.session_id` to clarify ambiguous findings or verify fixes — repeat the exact same `resources` (required by resume digest validation) and read-only controls:
+   ```python
+   clarification = await reviewer.execute(
+       cwd="/path/to/project",
+       prompt="Explain the CRITICAL finding and suggest a concrete fix.",
+       allowed_tools=["Read", "Glob", "Grep", "Bash"],
+       auto_approve=False,
+       resources=review_resources,
+       model="sonnet",
+       session_id=review.session_id,
+   )
+   ```
+2. Address every `CRITICAL` finding (fix the code or document why it is rejected), and review `WARNING`/`SUGGESTION` items before committing.
 
-### Focused Security Review
-```
-Review the uncommitted changes for security vulnerabilities only. Check for:
-- SQL injection, XSS, command injection
-- Authentication/authorisation gaps
-- Secrets or credentials in code
-- Unsafe deserialization
-```
+## Completion Criterion
 
-### Requirements Validation
-```
-The requirement was: "{original_requirement}"
-
-Review the uncommitted changes and assess whether they fully satisfy the requirement.
-Identify any gaps, missing edge cases, or partial implementations.
-```
-
-### Test Coverage Review
-```
-Review the uncommitted changes and identify test scenarios that are missing.
-For each gap, describe the test case that should exist and why it matters.
-```
-
-## Common Mistakes
-
-| Mistake | Fix |
-|---------|-----|
-| Relying on a "do not modify files" prompt instruction for safety | Enforce it (whitelist + `auto_approve=False`, or `disallowed_tools`) |
-| Whitelisting tools but leaving the default `auto_approve=True` | `--dangerously-skip-permissions` makes the whitelist inert — set `auto_approve=False` |
-| Assuming `allowed_tools` restricts OpenCode, Codex, or Cursor | All three ignore it |
-| `disallowed_tools` to keep a Codex/Cursor reviewer read-only | It only warns; sandbox instead |
-| Believing `disallowed_tools=["edit"]` makes the reviewer read-only | It doesn't — the model writes via `bash`; also deny `bash` (and OS-sandbox for a hard guarantee) |
-| Not giving the reviewer `Bash`/git access | Without it the reviewer can't run `git diff` — keep `bash`, or pass the diff in the prompt |
-| Not catching `AgentExecutionError` | A failed reviewer run raises, it does not return |
-| Reviewing with the same model that wrote the code | Use a different model or agent type for independence |
-| Ignoring the review and committing anyway | At minimum, address all CRITICAL items first |
+The delegated review is done only when all of the following hold:
+- An independent reviewer completed cleanly (no `AgentExecutionError`, no silent truncation, no unenforced-deny surprise).
+- Every `CRITICAL` finding is resolved or explicitly rejected with rationale.
+- Any substantive fix triggered by a `CRITICAL` finding has been re-checked (via resumed `session_id` or a fresh review run).
